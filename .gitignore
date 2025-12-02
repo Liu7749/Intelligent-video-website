@@ -1,0 +1,26 @@
+# 数据库和大文件
+*.sql
+*.sql.gz
+*.db
+*.log
+*.docx
+
+# Python
+__pycache__/
+*.pyc
+.env
+
+# Node.js / Vue
+node_modules/
+dist/
+*.log
+
+# Jupyter
+.ipynb_checkpoints/
+
+# 系统
+Thumbs.db
+.DS_Store
+
+# 其他临时文件
+vite_dev_log.txt
