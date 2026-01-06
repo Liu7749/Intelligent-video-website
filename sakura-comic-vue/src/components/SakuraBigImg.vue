@@ -31,18 +31,21 @@ export default {
     },
 
     mounted() {
-          this.imgLoad();
-            window.addEventListener('resize',() => {
-                this.bannerHeight=this.$refs.bannerHeight[0].height;
-                this.imgLoad();
-            },false)
+          window.addEventListener('resize',() => {
+            if (this.$refs.bannerHeight && this.$refs.bannerHeight[0]) {
+              this.bannerHeight = this.$refs.bannerHeight[0].height;
+            }
+            this.imgLoad();
+          },false)
         },
 
     methods: {
           imgLoad(){
             this.$nextTick(()=>{
-              this.bannerHeight=this.$refs.bannerHeight[0].height;
+              if (this.$refs.bannerHeight && this.$refs.bannerHeight[0]) {
+                this.bannerHeight = this.$refs.bannerHeight[0].height;
                 console.log(this.$refs.bannerHeight[0].height);
+              }
             })
           },
           }

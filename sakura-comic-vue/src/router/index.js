@@ -31,6 +31,23 @@ const routes = [
     component: () => import('../views/MovieKeywordPage.vue')
   },
   {
+    path: '/ai',
+    name: 'ai',
+    component: () => import('../views/AISearchPage.vue')
+  },
+  {
+    path: '/live-shopping/:session_id',
+    name: 'live-shopping',
+    component: () => import('../views/LiveShoppingPage.vue'),
+    props: true
+  },
+  {
+    path: '/live/:session_id',
+    name: 'live',
+    component: () => import('../views/LivePage.vue'),
+    props: true
+  },
+  {
     path: '/movdetail/:vod_id',
     name: 'movdetail',
     component: () => import('../views/MovDetailPage.vue'),
@@ -42,7 +59,8 @@ const routes = [
     children: [
       { path: 'users', component: () => import('../views/admin/AdminUsers.vue') },
       { path: 'vods', component: () => import('../views/admin/AdminVods.vue') },
-      { path: 'comments', component: () => import('../views/admin/AdminComments.vue') }
+      { path: 'comments', component: () => import('../views/admin/AdminComments.vue') },
+      { path: 'live', component: () => import('../views/admin/AdminLiveManagement.vue') }
     ],
     meta: { needLogin: true }
   },

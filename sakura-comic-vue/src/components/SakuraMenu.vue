@@ -4,7 +4,6 @@
     background-color="white"
     text-color="black"
     active-text-color="#24b8f2"
-    :router="true"
     class="el-menu-demo"
     mode="horizontal"
     :ellipsis="true"
@@ -15,7 +14,9 @@
     <el-menu-item index="/movtype/1">电影</el-menu-item>
     <el-menu-item index="/movtype/2">电视剧</el-menu-item>
     <el-menu-item index="/movtype/3">综艺</el-menu-item>
-    <el-menu-item v-if="user.is_admin" index="/admin">管理后台</el-menu-item>
+    <el-menu-item index="/ai">智能搜索</el-menu-item>
+    <el-menu-item index="__live__">直播</el-menu-item>
+    <el-menu-item v-if="user && user.is_admin" index="/admin">管理后台</el-menu-item>
     <!-- <el-menu-item index="/movtype/5">社区</el-menu-item> -->
     <div class="menu-input">
       <el-input
@@ -65,6 +66,7 @@ import { useRouter } from 'vue-router'
 import { useStore } from 'vuex'
 import { localRemove } from '../utils'
 import { getUserInfo } from '../apis/login'
+import { listLiveSessions } from '../apis/live'
 import { ElMessage } from 'element-plus'
 
 
@@ -89,6 +91,28 @@ export default {
           router.push({ name: 'login' })
         }
 
+        const gotoLive = async function() {
+          try {
+            const resp = await listLiveSessions()
+            console.log('[直播] API返回:', resp)
+            // 直播列表 API 返回数组，可能被包装成 {data: [...]} 格式
+            let list = resp?.data?.data
+            if (!Array.isArray(list)) {
+              list = Array.isArray(resp?.data) ? resp.data : []
+            }
+            console.log('[直播] 处理后列表:', list)
+            if (list.length > 0 && list[0].id) {
+              console.log('[直播] 跳转到会话:', list[0].id)
+              router.push({ name: 'live', params: { session_id: list[0].id } })
+            } else {
+              ElMessage({ type: 'info', message: '暂无直播场次' })
+            }
+          } catch (e) {
+            console.error('gotoLive error:', e)
+            ElMessage({ type: 'error', message: '获取直播信息失败' })
+          }
+        }
+
         return {
             router,
             activeIndex,
@@ -97,6 +121,7 @@ export default {
             isLogining,
             loginOut,
             login,
+                gotoLive,
             Search
             }
     },
@@ -112,6 +137,17 @@ export default {
             // console.log(key)
             this.activeIndex = key
             this.input = ''
+            
+            // 特殊处理直播菜单项
+            if (key === '__live__') {
+              this.gotoLive()
+              return
+            }
+            
+            // 手动进行路由导航
+            if (key && key !== this.router.currentRoute.value.path) {
+              this.router.push(key)
+            }
           },
         
         // 输入框输入数据时 路由改变
@@ -128,9 +164,12 @@ export default {
           if (token) {
             getUserInfo().then(
               (res) => {
+                console.log('[SakuraMenu] getUserInfo 响应:', res.data)
                 if (res.data && res.data.code == 200) {
                   this.store.state.appStore.user = res.data.data
-                  this.user = this.store.state.appStore.user
+                  this.user = res.data.data  // 直接赋值确保响应式更新
+                  console.log('[SakuraMenu] 用户信息已更新:', this.user)
+                  console.log('[SakuraMenu] is_admin:', this.user.is_admin)
                 } else {
                   ElMessage({
                     message: (res.data && res.data.message) || '获取用户信息失败',
@@ -138,7 +177,9 @@ export default {
                   })
                 }
               }
-            )
+            ).catch((error) => {
+              console.error('[SakuraMenu] 获取用户信息失败:', error)
+            })
           }
         },
 
@@ -156,8 +197,15 @@ export default {
           var currentPath = this.$route.fullPath
           if (currentPath.indexOf('search?keyword=') > -1) {
             this.input = this.$route.query.keyword ? this.$route.query.keyword : ''
+            this.activeIndex = '/search'
           } else if (currentPath.indexOf('/movtype/') > -1) {
             this.activeIndex = currentPath
+          } else if (currentPath.indexOf('/admin') > -1) {
+            this.activeIndex = '/admin'
+          } else if (currentPath.indexOf('/ai') > -1) {
+            this.activeIndex = '/ai'
+          } else if (currentPath === '/' || currentPath === '') {
+            this.activeIndex = '/'
           }
         }
         ).catch(

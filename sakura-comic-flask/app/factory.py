@@ -115,11 +115,11 @@ ENGINE=InnoDB;'''
     # Enable CORS with support for credentials so frontends using withCredentials can authenticate
     cors.init_app(app, supports_credentials=True)
     __scheduler_init(app, scheduler)  # 初始化scheduler 加文件锁 防止多进程下任务重复启动
-    app.register_blueprint(vod_bp)
-    app.register_blueprint(auth_bp)
-    app.register_blueprint(comment_bp)
-    app.register_blueprint(vd_col_bp)
-    app.register_blueprint(ai_search_bp)
+    app.register_blueprint(vod_bp, url_prefix='/api')
+    app.register_blueprint(auth_bp, url_prefix='/api')
+    app.register_blueprint(comment_bp, url_prefix='/api')
+    app.register_blueprint(vd_col_bp, url_prefix='/api')
+    app.register_blueprint(ai_search_bp, url_prefix='/api')
     register_commands(app)
     register_process_request(app)
     return app

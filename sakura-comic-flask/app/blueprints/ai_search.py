@@ -1,6 +1,6 @@
 import os
 import re
-from typing import List
+from typing import List, Tuple
 
 import requests
 from flask import Blueprint, request, jsonify, current_app
@@ -8,6 +8,34 @@ from sqlalchemy import text
 
 from ..extensions import db
 from ..models.models import MovDetail
+
+# Defaults can be overridden by app.config['OLLAMA_URL'] / app.config['OLLAMA_MODEL']
+DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434'
+DEFAULT_OLLAMA_MODEL = 'gpt-oss:20b'
+
+
+def _get_ollama_config() -> Tuple[str, str]:
+    """Return (ollama_url, ollama_model) with precedence:
+    1. current_app.config
+    2. environment variables
+    3. module defaults
+    """
+    try:
+        cfg_url = None
+        cfg_model = None
+        if current_app:
+            cfg_url = current_app.config.get('OLLAMA_URL')
+            cfg_model = current_app.config.get('OLLAMA_MODEL')
+    except Exception:
+        cfg_url = None
+        cfg_model = None
+
+    env_url = os.environ.get('OLLAMA_URL')
+    env_model = os.environ.get('OLLAMA_MODEL')
+
+    url = cfg_url or env_url or DEFAULT_OLLAMA_URL
+    model = cfg_model or env_model or DEFAULT_OLLAMA_MODEL
+    return url, model
 
 
 ai_search_bp = Blueprint('ai_search_bp', __name__)
@@ -22,8 +50,20 @@ def _get_schema_for_movdetail() -> str:
 
 def _terms_from_question(question: str) -> List[str]:
     # extract Chinese/word tokens, keep tokens length>1 to avoid noise
+    # Try to use jieba for better Chinese tokenization when available
+    stopwords = set(["请", "告诉", "告诉我", "我", "的", "电影", "哪个", "哪些", "请问", "看", "一下"])
+    try:
+        import jieba
+        raw_tokens = [t.strip() for t in jieba.lcut(question) if t.strip()]
+        tokens = [t for t in raw_tokens if len(t) > 1 and t not in stopwords]
+        if tokens:
+            return tokens
+    except Exception:
+        # fallback to regex based tokenization
+        pass
+
     tokens = re.findall(r"[\u4e00-\u9fff\w]+", question)
-    return [t for t in tokens if len(t) > 1]
+    return [t for t in tokens if len(t) > 1 and t not in stopwords]
 
 
 def generate_sql(question: str, schema: str) -> str:
@@ -35,8 +75,7 @@ def generate_sql(question: str, schema: str) -> str:
     q = question.lower()
 
     # If Ollama is configured, try using it to generate SQL first
-    ollama_url = os.environ.get('OLLAMA_URL')
-    ollama_model = os.environ.get('OLLAMA_MODEL', 'gpt-oss:20b')
+    ollama_url, ollama_model = _get_ollama_config()
     if ollama_url:
         prompt = f"""
 You are a SQL assistant for SQLite/MySQL. Given the schema and the user's question, produce a single SQL query that answers the question.
@@ -50,15 +89,22 @@ User question:
 Respond ONLY with the SQL query text (no explanation). If you cannot, return an empty string.
 """
         try:
-            resp = requests.post(
-                f"{ollama_url.rstrip('/')}/chat",
-                json={
-                    "model": ollama_model,
-                    "messages": [{"role": "user", "content": prompt}],
-                    "max_tokens": 1024,
-                },
-                timeout=10,
-            )
+            try:
+                resp = requests.post(
+                    f"{ollama_url.rstrip('/')}/chat",
+                    json={
+                        "model": ollama_model,
+                        "messages": [{"role": "user", "content": prompt}],
+                        "max_tokens": 1024,
+                    },
+                    timeout=10,
+                )
+            except Exception as e:
+                try:
+                    current_app.logger.warning('Ollama request failed: %s', e)
+                except Exception:
+                    pass
+                resp = None
             if resp.ok:
                 data = resp.json()
                 # Try a few common response shapes
@@ -85,15 +131,25 @@ Respond ONLY with the SQL query text (no explanation). If you cannot, return an 
                     sql_candidate = text_out.split(';')
                     if sql_candidate:
                         return sql_candidate[0].strip() + (';' if ';' in text_out else '')
-        except Exception:
+        except Exception as e:
+            try:
+                current_app.logger.warning('Ollama generation failed: %s', e)
+            except Exception:
+                pass
             # On any error, fall back to heuristic
             pass
 
-    # Heuristic: top/most by hits
-    if any(k in q for k in ("top", "most", "最多", "最高")) and any(h in q for h in ("hits", "播放", "点击", "views", "热度", "热度")):
+    # Heuristic: top/most or '最好' intent (order by hits or score)
+    top_keywords = ("top", "most", "最多", "最高", "最好", "最好看", "最佳")
+    hits_indicators = ("hits", "播放", "点击", "views", "热度", "好看")
+    score_indicators = ("评分", "score", "douban")
+    if any(k in q for k in top_keywords) and any(h in q for h in hits_indicators + score_indicators):
         # try to capture a requested N
         m = re.search(r"(top|前)\s*(\d{1,3})", q)
         limit = int(m.group(2)) if m else 10
+        # if user explicitly queries for rating/score, order by vod_douban_score (fallback to hits)
+        if any(si in q for si in score_indicators):
+            return f"SELECT vod_name, vod_douban_score, vod_remarks, vod_time FROM sakura_movdetail WHERE vod_douban_score IS NOT NULL ORDER BY CAST(vod_douban_score AS DECIMAL(5,2)) DESC LIMIT {limit};"
         return f"SELECT vod_name, vod_hits, vod_remarks, vod_time FROM sakura_movdetail WHERE vod_hits IS NOT NULL ORDER BY vod_hits DESC LIMIT {limit};"
 
     # Heuristic: actor/director/year filters
@@ -144,8 +200,7 @@ def refine_sql_if_needed(question: str, sql_v1: str, rows_v1: List[dict]) -> (st
         return "V1 returned results; no refinement applied.", sql_v1
 
     # If Ollama is configured, ask it to propose a refined SQL using the original SQL and empty results
-    ollama_url = os.environ.get('OLLAMA_URL')
-    ollama_model = os.environ.get('OLLAMA_MODEL', 'gpt-4o')
+    ollama_url, ollama_model = _get_ollama_config()
     if ollama_url:
         prompt = f"""
 You are a SQL reviewer. The user asked: {question}\n
@@ -154,15 +209,22 @@ When executed it returned no rows. Propose a refined SQL query (for MySQL) that 
 Respond ONLY with the refined SQL query. If you think the original is fine, repeat it exactly.
 """
         try:
-            resp = requests.post(
-                f"{ollama_url.rstrip('/')}/chat",
-                json={
-                    "model": ollama_model,
-                    "messages": [{"role": "user", "content": prompt}],
-                    "max_tokens": 1024,
-                },
-                timeout=10,
-            )
+            try:
+                resp = requests.post(
+                    f"{ollama_url.rstrip('/')}/chat",
+                    json={
+                        "model": ollama_model,
+                        "messages": [{"role": "user", "content": prompt}],
+                        "max_tokens": 1024,
+                    },
+                    timeout=10,
+                )
+            except Exception as e:
+                try:
+                    current_app.logger.warning('Ollama refine request failed: %s', e)
+                except Exception:
+                    pass
+                resp = None
             if resp.ok:
                 data = resp.json()
                 choices = data.get('choices') or data.get('results')
@@ -179,7 +241,11 @@ Respond ONLY with the refined SQL query. If you think the original is fine, repe
                     if text_out:
                         text_out = re.sub(r"^```sql\n|```$", "", text_out.strip(), flags=re.I)
                         return "Refined by Ollama.", text_out
-        except Exception:
+        except Exception as e:
+            try:
+                current_app.logger.warning('Ollama refine failed: %s', e)
+            except Exception:
+                pass
             pass
 
     # broaden into a more permissive search

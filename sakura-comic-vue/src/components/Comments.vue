@@ -134,7 +134,10 @@ export default {
                                     type: 'warning',
                                     })}
                                 }
-                            )
+                            ).catch((error) => {
+                                console.warn('获取评论失败:', error.message)
+                                this.comments = []
+                            })
                 },
 
         showReplyForm(e) {

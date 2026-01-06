@@ -94,12 +94,36 @@ def get_vod_detail():
         if mov.vod_play_url:
             pay_url_dict = {}
             for play_url_set in mov.vod_play_url.split('#'):
-                k, v = play_url_set.split('$')
-                pay_url_dict[k] = v
+                if '$' in play_url_set:
+                    k, v = play_url_set.split('$', 1)
+                    pay_url_dict[k] = v
             mov.vod_play_url = pay_url_dict
-        mov.vod_time = mov.vod_time.strftime("%Y-%m-%d %H:%M:%S")
-        result = dict(mov.__dict__)
-        del result['_sa_instance_state']
+        
+        # 构建兼容前端的数据格式
+        result = {
+            # 基础信息
+            'id': mov.id,
+            'title': mov.vod_name,
+            'poster_url': mov.vod_pic,
+            'area': mov.vod_area,
+            'language': mov.vod_lang,
+            'year': mov.vod_year,
+            'remark': mov.vod_remarks,
+            'director': mov.vod_director,
+            'alias': mov.vod_en,
+            'synopsis': mov.vod_blurb or mov.vod_content,
+            
+            # 数组字段
+            'cast': [actor.strip() for actor in (mov.vod_actor or '').split(',') if actor.strip()],
+            'tags': [tag.strip() for tag in (mov.vod_class or '').split(',') if tag.strip()],
+            
+            # 播放信息
+            'vod_play_url': pay_url_dict if mov.vod_play_url else {},
+            
+            # 保留原始字段用于兼容
+            'vod_time': mov.vod_time.strftime("%Y-%m-%d %H:%M:%S") if mov.vod_time else None,
+        }
+        
         return jsonify(dict(code=200, data=result, msg='success'))
     return jsonify(dict(code=400, msg='failed no this mov'))
 

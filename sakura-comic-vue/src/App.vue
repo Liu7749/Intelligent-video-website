@@ -28,21 +28,13 @@
 
 <script>
 import SakuraMenu from './components/SakuraMenu.vue'
-import MovieCardList from './components/MovieCardList.vue'
 import FooterVue from './components/Footer.vue'
-import MovDetailPageVue from './views/MovDetailPage.vue'
-import MovieKeywordPageVue from './views/MovieKeywordPage.vue'
-import LoginVue from './views/Login.vue'
 
 export default {
   name: 'App',
   components: {
     SakuraMenu,
-    MovieCardList,
-    FooterVue,
-    MovDetailPageVue,
-    MovieKeywordPageVue,
-    LoginVue
+    FooterVue
   },
 
   computed: {

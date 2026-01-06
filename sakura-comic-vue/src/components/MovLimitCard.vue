@@ -94,10 +94,12 @@ export default {
               page: this.page,
               movtype: this.movtype 
               }
+          console.log(`[MovLimitCard] 加载电影列表 - movtype: ${this.movtype}`)
 
           apiGetMovList(param).then(
                 (res) => { 
                   try {
+                    console.log(`[MovLimitCard] API 响应 - movtype: ${this.movtype}`, res)
                     let list = []
                     if (res && res.data && res.data.code === 200 && Array.isArray(res.data.data)) {
                       list = res.data.data
@@ -109,24 +111,33 @@ export default {
 
                     if (list && list.length > 0) {
                       // append items
+                      console.log(`[MovLimitCard] 获得 ${list.length} 条记录 - movtype: ${this.movtype}`)
                       this.movieList.push(...list)
                     } else {
+                      console.warn(`[MovLimitCard] 没有数据 - movtype: ${this.movtype}`)
                       this.contentshow = false
                     }
                   } catch (e) {
+                    console.error(`[MovLimitCard] 处理响应失败 - movtype: ${this.movtype}`, e)
                     this.contentshow = false
                   }
                 }
           ).catch(
-            () => {
-                this.contentShow = false
+            (err) => {
+                console.error(`[MovLimitCard] API 请求失败 - movtype: ${this.movtype}`, err)
+                this.contentshow = false
             }
           )
       }
    },
 
    created() {
+    console.log(`[MovLimitCard CREATED] 组件已创建 - movtype: ${this.movtype}`)
     this.getMovList()
+   },
+
+   mounted() {
+    console.log(`[MovLimitCard MOUNTED] 组件已挂载 - movtype: ${this.movtype}`)
    }
 
 }

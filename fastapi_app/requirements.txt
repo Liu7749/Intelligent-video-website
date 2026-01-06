@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+pydantic
+pydantic-settings>=2.0
+httpx
+python-jose[cryptography]
+passlib[bcrypt]
+pymysql
+redis
+aiofiles
+websockets
+python-multipart

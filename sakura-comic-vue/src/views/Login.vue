@@ -65,18 +65,25 @@ export default {
       loginForm.value.validate((valid) => {
         if (valid) {
           login({
-            name: state.ruleForm.username || '',
+            username: state.ruleForm.username || '',
             password: state.ruleForm.password
           }).then(res => {
-            if (res.data.code == 200) {
-                localSet('token', res.data.token)
+            // 响应经过 login.js 的拦截器，结构为 {code, data: {access_token, token_type}}
+            const token = res.data?.data?.access_token || res.data?.access_token
+            if (token) {
+                localSet('token', token)
                 window.location.href = '/'
             } else {
                 ElMessage({
-                message: res.data.message,
+                message: res.data?.message || '登录失败',
                 type: 'warning',
                 })
             }
+          }).catch(err => {
+            ElMessage({
+              message: '登录失败: ' + (err.response?.data?.detail || err.message),
+              type: 'error',
+            })
           })
         } else {
           console.log('error login!!')
@@ -90,25 +97,26 @@ export default {
       loginForm.value.validate((valid) => {
         if (valid) {
           register({
-            name: state.ruleForm.username,
+            username: state.ruleForm.username,
             password: state.ruleForm.password
           }).then(res => {
-            if (res.data.code == 200) {
+            if (res.data && res.data.code == 200) {
                 ElMessage({
-                message: res.data.message,
+                message: res.data.message || '注册成功',
                 type: 'success',
                 })
                 haveAccount.value = true
-                // setTimeout(() => {
-                //     haveAccount = true
-                // }, 4000);
-                
             } else {
                 ElMessage({
-                message: res.data.message,
+                message: res.data?.message || '注册失败',
                 type: 'warning',
                 })
             }
+          }).catch(err => {
+            ElMessage({
+              message: '注册失败: ' + (err.response?.data?.detail || err.message),
+              type: 'error',
+            })
           })
         } else {
           console.log('error register!!')

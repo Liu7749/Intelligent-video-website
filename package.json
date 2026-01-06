@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "express": "^5.2.1",
+    "node-media-server": "^4.2.2"
+  }
+}
